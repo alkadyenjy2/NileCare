@@ -8,11 +8,11 @@ Use a **private, non-production verification path first**. Do not call NileCare 
 
 ### Facts verified in the repository
 
-- Current main commit audited: `010d87c55b2e11172957ab00e0dfebdc55d2e7f4`; CI run: https://github.com/alkadyenjy2/NileCare/actions/runs/39896168222
+- Current main commit after PR #17 merge: `f8bba83dff585f482e2257cd626192336eec029e`. Exact PR-head CI run #172 passed the PGlite persistence suite; post-merge main CI #188 is still in progress at this audit snapshot.
 - The public lead handler exists at `nilecare-landing/app/api/lead/route.ts`; persistence is implemented in `nilecare-landing/lib/supabase.ts` and defaults to Neon unless `NILECARE_PERSISTENCE_PROVIDER=supabase`.
 - The current schema alignment file is **`supabase/003_patient_inquiry.sql`**. It alters `public.leads`; it does **not** create a `patient_inquiries` table. Do not run a command copied from an old handover that points to `supabase/migrations/003_patient_inquiry.sql` or test `patient_inquiries` until the actual schema is deliberately changed and reviewed.
 - The current main branch does not contain the reported new Admin/Auth files at their expected paths (`app/admin/page.tsx`, `auth.ts`, `middleware.ts`, `lib/admin-guard.ts`, `app/api/admin/leads/route.ts`). Do not treat the Admin dashboard or login as deployed functionality.
-- PR #17 adds isolated persistence/permission tests and prevents the public lead endpoint from returning database error details. Its reported PGlite tests are not proof against the real Neon database or deployed Vercel app, and the PR's test is not yet part of CI: https://github.com/alkadyenjy2/NileCare/pull/17
+- PR #17 is merged to main. Its PGlite persistence/permission suite is now wired into `.github/workflows/ci.yml` and passed on exact PR head (CI #172). This remains isolated evidence, not proof against the real Neon database or deployed Vercel app.
 
 ## Gate 1 — Neon database (non-production first)
 
@@ -111,10 +111,10 @@ Reject or escalate any unsupported medical claim, unapproved offer, misleading r
 - Latest main commit and successful CI run linked above.
 - Lead API and persistence adapter exist.
 - Current readiness logic explicitly gates MVP on persistence, webhook secret, legal review, and clinic-partner approval.
-- PR #17 contains a proposed public error-detail fix and isolated database/permission tests.
+- PR #17 is merged; the public lead endpoint now redacts provider/database failure details, and the isolated PGlite persistence/permission suite runs in CI (exact PR-head CI #172 passed).
 
 ### B. Written but not proven live
-- PGlite persistence round-trip tests described by PR #17.
+- PGlite persistence round-trip tests are now part of main CI via PR #17; they still do not prove the live Neon database.
 - Any Admin UI/Auth bundle described in prior handovers but absent from the audited main paths.
 - Email/Meta/WhatsApp integrations until credentials and provider-side test evidence exist.
 
@@ -132,7 +132,7 @@ Reject or escalate any unsupported medical claim, unapproved offer, misleading r
 - A green CI or HTTP 200 homepage alone does not prove the lead journey is safe.
 
 ### E. Closure order
-1. Verify the current PR #17 changes against latest main and bring the isolated persistence test into CI after confirming it is deterministic.
+1. Re-run the post-merge main CI and verify the isolated PGlite suite; then provision a separate Neon test project for live save/read/reconnect acceptance.
 2. Run tests in a clean environment and fix any failures before opening/updating a review PR.
 3. Implement and test server-side Admin/Auth and lead-read authorization; do not ship a mock dashboard or fake leads.
 4. Prove save/read/reconnect in a separate Neon test project.
