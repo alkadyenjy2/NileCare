@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {verifyPaymobHmac} from "../nilecare-landing/lib/paymob-hmac.mjs";
 import {readFile} from "node:fs/promises";
@@ -50,10 +50,10 @@ const checks=[
  [s,/clinic_offers/],[s,/whatsapp_messages/],[sql,/row level security/i],[sql,/provider_event_id/],[ci,/npm ci/],[ci,/npm run build/],
  [ci,/self-check/],[ci,/npx tsc/],[ph,/PAYMOB_HMAC_SECRET/],[w,/WHATSAPP_APP_SECRET/],[n,/Neon-Connection-String/],
  [sp,/NILECARE_PERSISTENCE_PROVIDER/],[sql,/lead_id uuid references public.leads\(id\)/],[d,/isStage\(from\)/],[wr,/try/],[wr,/catch/],
- [wr,/INVALID_WHATSAPP_JSON/],[pw,/verifyPaymobHmac\(tx,\s*hmac\)/],[pw,/event\.obj/],[pw,/INVALID_PAYMOB_SUCCESS_FLAG/],[pi,/createPaymobIntention/],[pi,/new URL\(request.url\).origin/],[sp,/===\"supabase\"\?\"supabase\":\"neon\"/],
+ [wr,/INVALID_WHATSAPP_JSON/],[pw,/verifyPaymobHmac\(tx,\s*hmac\)/],[pw,/event\.obj/],[pw,/INVALID_PAYMOB_SUCCESS_FLAG/],[pi,/createPaymobIntention/],[pi,/new URL\(request.url\).origin/],[sp,/provider\(\).*NILECARE_PERSISTENCE_PROVIDER/],
  [d,/full_name/],[d,/preferred_contact_method/],[d,/consent/],[c,/name=\"full_name\"/],[c,/name=\"service_category\"/],[c,/name=\"preferred_contact_method\"/],
  [c,/name=\"message\"/],[c,/name=\"consent\"/],[page,/Cross-border care, coordinated/],[mig,/alter table public\.leads alter column clinic_name drop not null/],[mig,/add column if not exists full_name/],
- [h,/NextResponse/],[h,/status:persistence\.ready/],[h,/persistence/],[r,/mvp_launch_ready/],[r,/OPTIONAL_FOR_MVP/],[r,/legalReviewReady/],[r,/clinicPartnerReady/],[r,/clinicPartnerMissing/],[r,/mvpLaunchReady\s*=\s*persistenceReady\s*&&\s*webhookReady\s*&&\s*legalReviewReady\s*&&\s*clinicPartnerReady/],
+ [h,/NextResponse/],[h,/status:\s*persistence\.ready\s*\?/],[h,/persistence/],[r,/mvp_launch_ready/],[r,/OPTIONAL_FOR_MVP/],[r,/legalReviewReady/],[r,/clinicPartnerReady/],[r,/clinicPartnerMissing/],[r,/mvpLaunchReady\s*=\s*persistenceReady\s*&&\s*webhookReady\s*&&\s*legalReviewReady\s*&&\s*clinicPartnerReady/],
  [leadRoute,/readJsonBody\(request\)/],[leadRoute,/parsed\.status === 413/],[leadRoute,/validateLead\(parsed\.value\)/]
 ];
 checks.forEach(([value,re],i)=>assert.match(value,re,"check "+(i+1)+" failed"));

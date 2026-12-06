@@ -2,13 +2,15 @@
 
 **Status:** operational guide only. No production deployment, database writes, real patient submissions, social posts, or provider calls were performed.
 
+**Current audit supersedes historical snapshot below (2026-12-07):** repository `main` is `325d7ae28716f512e54dad4348bc119e84adf492`; GitHub Actions run #191 on that exact SHA completed SUCCESS. The local hardening candidate passes 59/59 source checks, PGlite 31/31, local patient-intake and closer HTTP integrations, production demo guards, TypeScript, webpack build, clean `npm ci`, and moderate-level dependency audit (0 vulnerabilities). The candidate remains uncommitted/unpushed. Vercel project access is blocked by account/team mismatch; Neon production is unprotected, has only the owner DB role, no RLS policies or scheduled snapshots, and no verified app-to-Vercel path. Issue #16 remains open for tenant-boundary decision. Clinic and legal approvals are absent. Older historical details below are not current deployment evidence.
+
 ## Executive decision
 
 Use a **private, non-production verification path first**. Do not call NileCare launch-ready until persistence, access control, legal review, and clinic-partner evidence are proven.
 
 ### Facts verified in the repository
 
-- Current main commit after PR #17 merge: `f8bba83dff585f482e2257cd626192336eec029e`. Exact PR-head CI run #172 passed the PGlite persistence suite; post-merge main CI #188 is still in progress at this audit snapshot.
+- Current main commit after PR #25: `325d7ae28716f512e54dad4348bc119e84adf492`. GitHub Actions run #191 on this exact SHA completed SUCCESS, including the isolated PGlite persistence/access-control suite. PR #17 is merged; PR #25 added the launch-gates and closure runbook.
 - The public lead handler exists at `nilecare-landing/app/api/lead/route.ts`; persistence is implemented in `nilecare-landing/lib/supabase.ts` and defaults to Neon unless `NILECARE_PERSISTENCE_PROVIDER=supabase`.
 - The current schema alignment file is **`supabase/003_patient_inquiry.sql`**. It alters `public.leads`; it does **not** create a `patient_inquiries` table. Do not run a command copied from an old handover that points to `supabase/migrations/003_patient_inquiry.sql` or test `patient_inquiries` until the actual schema is deliberately changed and reviewed.
 - The current main branch does not contain the reported new Admin/Auth files at their expected paths (`app/admin/page.tsx`, `auth.ts`, `middleware.ts`, `lib/admin-guard.ts`, `app/api/admin/leads/route.ts`). Do not treat the Admin dashboard or login as deployed functionality.
