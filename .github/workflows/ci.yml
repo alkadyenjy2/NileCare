@@ -29,5 +29,7 @@ jobs:
       - run: node ../scripts/self-check.mjs
       - name: Install isolated persistence test dependencies
         run: npm install --prefix ../scripts --no-audit --no-fund
+      - name: Test multi-tenant isolation
+        run: node ../scripts/nilecare-multi-tenant.test.mjs
       - name: Test lead persistence, webhook idempotency, and access controls
         run: node ../scripts/persistence-roundtrip.mjs
