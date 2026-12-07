@@ -82,3 +82,20 @@ On isolated Neon branch `preview/pr-26` (`br-delicate-dream-b4qejk3w`), derived 
 - Remaining engineering after this schema/auth foundation: approximately **12–24 active engineering hours**, assuming Vercel owner access is restored and no new integration defects appear.
 - External clinic, privacy/legal, and account-owner approvals are calendar dependencies and are not included.
 - No production deployment, merge, patient-data write, external message, or paid upgrade is authorized by this document.
+
+## 8. Application authentication scaffold — 2026-12-07
+
+The branch now also includes a first application-layer authentication scaffold:
+- Neon Auth Next.js server handler at /api/auth/[...path].
+- Email/password sign-in and sign-out UI/actions; public self-sign-up remains disabled by the Neon Auth branch configuration.
+- Protected /dashboard page lists organizations and supports selecting the active clinic.
+- Clinic creation is gated twice: the server action checks NILECARE_PLATFORM_ADMIN_EMAILS, and the dashboard hides the creation form for non-admins. An empty/unset allowlist denies clinic creation.
+- Auth configuration fails closed unless the Auth base URL is HTTPS and the cookie secret is at least 32 characters.
+- Local verification: full npm test passes, including 4/4 platform-admin allowlist tests and 2/2 clinic-creation guard tests; direct TypeScript compiler invocation passes; webpack production build passes; npm audit --audit-level=moderate reports 0 vulnerabilities.
+
+This is a scaffold, not completed clinic onboarding or production authentication:
+- No real users, organizations, memberships, or login sessions have been created on Preview.
+- No invitation/member administration workflow is implemented yet.
+- The existing lead intake, offer, Paymob, and WhatsApp persistence paths still use the prior owner-backed persistence adapter and do not yet derive tenant_id from a verified session or trusted clinic/provider mapping.
+- The Vercel Preview environment still lacks verified owner access and configured NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET, and NILECARE_PLATFORM_ADMIN_EMAILS.
+- Do not expose clinic creation until the platform-admin allowlist is configured by the project owner. Do not merge or deploy until actual app handlers are tenant-aware and tested with two authenticated clinic users.

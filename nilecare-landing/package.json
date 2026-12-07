@@ -5,9 +5,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node ../scripts/test-suite.mjs && node ../scripts/nilecare-closer-dry-run.test.mjs && node ../scripts/nilecare-patient-intake.test.mjs && node ../scripts/nilecare-safety-boundaries.test.mjs && node ../scripts/nilecare-readiness-policy.test.mjs && node ../scripts/nilecare-supabase-health.test.mjs && node ../scripts/nilecare-multi-tenant.test.mjs"
+    "test": "node ../scripts/test-suite.mjs && node ../scripts/nilecare-closer-dry-run.test.mjs && node ../scripts/nilecare-patient-intake.test.mjs && node ../scripts/nilecare-safety-boundaries.test.mjs && node ../scripts/nilecare-readiness-policy.test.mjs && node ../scripts/nilecare-supabase-health.test.mjs && node ../scripts/nilecare-multi-tenant.test.mjs && node ../scripts/nilecare-auth-config.test.mjs"
   },
   "dependencies": {
+    "@neon/auth": "0.8.2",
     "next": "16.5.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"
