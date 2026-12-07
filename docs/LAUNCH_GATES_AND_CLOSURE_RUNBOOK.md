@@ -1,4 +1,21 @@
-# NileCare â€” Launch Gates and Closure Runbook
+# CURRENT OVERRIDE — 2026-12-07  (supersedes conflicting historical instructions below)
+
+Owner decision is **multi-clinic SaaS**. Single-tenant is rejected. GitHub owner access is restored and hardening PR #26 is OPEN / DRAFT / NOT MERGED (head `4d4595d3b54cb19430b7225941ab471fc5e23f87`). Hosted CI #192 passed 11/11 steps.
+
+A multi-tenant foundation is now in the isolated candidate:
+- `supabase/004_multi_tenant_isolation.sql` adds tenant_id to all five tenant-owned tables, composite tenant/lead constraints, membership-aware policies, and FORCE RLS.
+- Neon Managed Better Auth + Organization plugin + Data API were provisioned on the ephemeral Neon Preview branch only. Migration 004 applied to that branch; Production remains untouched.
+- Local PGlite isolation test passes 8/8 and is included in `npm test`.
+- The Neon Organization plugin is Beta. Actual login, active-organization JWT, two-user/two-clinic API acceptance, and membership revocation are NOT VERIFIED.
+- Current Next.js APIs still lack Auth SDK/session and tenant-context integration; current owner-backed Neon adapter must not be used for clinic-scoped production requests. PR #26 is not safe to merge as a multi-tenant release yet.
+- Preview branch `br-delicate-dream-b4qejk3w` auto-expires 2026-12-20 23:40:40 UTC.
+- Vercel owner-team access, backup/restore, clinic approval and Egyptian privacy/legal signoff remain open.
+
+**Next order:** integrate Managed Better Auth; add clinic/membership selection; tenant-scope all API and webhook paths; move to authenticated JWT/Data API or another RLS-enforced non-owner path; run two-clinic live Preview acceptance; verify backup/restore; obtain clinic/legal approval. Do not merge/deploy or write Production until all gates pass.
+
+Estimated remaining engineering: **12–24 active hours** after the local schema/auth foundation and restored Vercel access. External approvals are not included.
+
+---# NileCare â€” Launch Gates and Closure Runbook
 
 **Status:** operational guide only. No production deployment, database writes, real patient submissions, social posts, or provider calls were performed.
 

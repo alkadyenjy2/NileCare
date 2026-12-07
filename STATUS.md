@@ -1,4 +1,15 @@
-# NileCare â€” Current Execution Status
+# CURRENT OVERRIDE — 2026-12-07  (supersedes conflicting historical statements below)
+
+**Owner decision:** Multi-clinic / multi-tenant SaaS. Single-tenant is rejected.
+**Current GitHub:** owner identity `alkadyenjy2` has Admin + Push; owner Codex App installation is present. Hardening PR #26 is OPEN / DRAFT / NOT MERGED, head `4d4595d3b54cb19430b7225941ab471fc5e23f87`, base main `325d7ae28716f512e54dad4348bc119e84adf492`. Hosted CI #192 passed 11/11 steps; Vercel status check SUCCESS (Preview check only).
+**Multi-tenant foundation:** `supabase/004_multi_tenant_isolation.sql` and `scripts/nilecare-multi-tenant.test.mjs` now exist in the local hardening worktree. PGlite tenant isolation suite passes 8/8 and is wired into `npm test`.
+**Neon Preview only:** branch `preview/pr-26` (`br-delicate-dream-b4qejk3w`) has Managed Better Auth (Better Auth) + Organization plugin + Neon Data API configured; migration 004 applied there. Five tenant tables have NOT NULL tenant_id, RLS + FORCE RLS, one policy each; authenticated is non-bypass; no anon grants. All app/auth tables remain empty. Branch auto-expires 2026-12-20 23:40:40 UTC.
+**No Production changes:** no Production migration, auth enablement, credential change, patient data, deployment, or merge occurred.
+**Remaining:** Next.js auth SDK/session/middleware, clinic selector/membership UX, tenant-aware APIs/webhooks, replace owner DB path with authenticated JWT/Data API, live two-account/two-clinic acceptance, Vercel owner-team access, backup/restore, clinic/legal approval.
+**Estimate:** about 12–24 active engineering hours remain after the local schema/auth foundation, assuming Vercel access is restored. Legal/clinic approvals are external calendar dependencies. Original end-to-end multi-tenant estimate is about 18–36 engineering hours.
+**Release decision:** RELEASE HOLD — NOT PRODUCTION READY.
+
+---# NileCare â€” Current Execution Status
 
 **Last audited:** 2026-12-07
 **Release decision:** RELEASE HOLD â€” NOT PRODUCTION READY
