@@ -1,6 +1,6 @@
-# CURRENT OVERRIDE — 2026-12-07  (supersedes conflicting historical instructions below)
+# CURRENT OVERRIDE - 2026-12-07  (supersedes conflicting historical instructions below)
 
-Owner decision is **multi-clinic SaaS**. Single-tenant is rejected. GitHub owner access is restored and hardening PR #26 is OPEN / DRAFT / NOT MERGED (head `4d4595d3b54cb19430b7225941ab471fc5e23f87`). Hosted CI #192 passed 11/11 steps.
+Owner decision is **multi-clinic SaaS**. Single-tenant is rejected. GitHub owner access is restored and hardening PR #26 is OPEN / DRAFT / NOT MERGED; CI-verified implementation commit is `cd1a3e2d23e138f76cb79059ca697555253336a9`. Hosted CI #194 passed all 12 verification steps, including the multi-tenant isolation suite. Vercel commit status is SUCCESS (Preview check only); project settings/environment readback remains NOT VERIFIED.
 
 A multi-tenant foundation is now in the isolated candidate:
 - `supabase/004_multi_tenant_isolation.sql` adds tenant_id to all five tenant-owned tables, composite tenant/lead constraints, membership-aware policies, and FORCE RLS.
@@ -13,9 +13,11 @@ A multi-tenant foundation is now in the isolated candidate:
 
 **Next order:** integrate Managed Better Auth; add clinic/membership selection; tenant-scope all API and webhook paths; move to authenticated JWT/Data API or another RLS-enforced non-owner path; run two-clinic live Preview acceptance; verify backup/restore; obtain clinic/legal approval. Do not merge/deploy or write Production until all gates pass.
 
-Estimated remaining engineering: **12–24 active hours** after the local schema/auth foundation and restored Vercel access. External approvals are not included.
+Estimated remaining engineering: **12-24 active hours** after the local schema/auth foundation and restored Vercel access. External approvals are not included.
 
----# NileCare â€” Launch Gates and Closure Runbook
+---
+
+# NileCare â€” Launch Gates and Closure Runbook
 
 **Status:** operational guide only. No production deployment, database writes, real patient submissions, social posts, or provider calls were performed.
 
