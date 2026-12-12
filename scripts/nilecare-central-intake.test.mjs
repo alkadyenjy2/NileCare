@@ -71,10 +71,14 @@ await db.query("select public.nilecare_assign_central_intake($1,$2)", [intakeId,
 const adminRead = await db.query("select id,status,assigned_tenant_id from public.central_patient_intakes where id=$1", [intakeId]);
 assert.equal(adminRead.rows[0].status, "assigned");
 assert.equal(adminRead.rows[0].assigned_tenant_id, orgA);
+await assert.rejects(() => db.query("select public.nilecare_assign_central_intake($1,$2)", [intakeId, orgB]));
+assert.equal((await db.query("select id from public.central_patient_intake_events where intake_id=$1", [intakeId])).rows.length, 1);
+await assert.rejects(() => db.query("update public.central_patient_intake_events set to_status='pending' where intake_id=$1", [intakeId]));
 pass("platform admin can assign inquiry to an existing clinic with an audit identity");
 
 await setContext(userB, orgB);
 assert.equal((await db.query("select id from public.central_patient_intakes")).rows.length, 0);
+assert.equal((await db.query("select id from public.central_patient_intake_events")).rows.length, 0);
 assert.equal((await db.query("update public.central_patient_intakes set status='transferred' where id=$1 returning id", [intakeId])).rows.length, 0);
 pass("unassigned clinic cannot see or mutate another clinic's central inquiry");
 
