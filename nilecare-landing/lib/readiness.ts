@@ -1,6 +1,6 @@
-﻿import { neonHealthCheck } from "./neon";
+import { neonDataApiProbe } from "./auth/data-api.mjs";
 import { sqliteHealthCheck } from "./sqlite";
-import { supabaseHealthCheck } from "./supabase";
+
 import { resolveProductionPersistence } from "./readiness-policy";
 import { timingSafeEqual } from "node:crypto";
 
@@ -30,8 +30,8 @@ export async function productionReadiness(request: Request) {
     provider: persistenceProvider,
     nodeEnv: process.env.NODE_ENV,
     probes: {
-      neon: () => neonHealthCheck(),
-      supabase: () => supabaseHealthCheck(),
+      neon: () => neonDataApiProbe(request),
+      supabase: async () => ({ ready: false, status: "BLOCKED_TENANT_DATA_API_REQUIRED" }),
       sqlite: () => sqliteHealthCheck(),
     },
   });

@@ -37,10 +37,9 @@ assert.match(supabase, /probeSupabaseHealth/,
   "Supabase adapter must expose the actual provider probe");
 assert.match(readiness, /resolveProductionPersistence/,
   "production readiness must resolve a provider-specific health result");
-assert.match(readiness, /neonHealthCheck/,
-  "Neon readiness must use a live health probe");
-assert.match(readiness, /supabaseHealthCheck/,
-  "Supabase readiness must use a live health probe");
+assert.match(readiness, /neonDataApiProbe/, "Neon readiness must use an authenticated Data API probe");
+assert.doesNotMatch(readiness, /neonHealthCheck/, "owner-backed SQL health must not satisfy application persistence readiness");
+assert.match(readiness, /BLOCKED_TENANT_DATA_API_REQUIRED/, "legacy Supabase service-role persistence must remain blocked for tenant data");
 assert.doesNotMatch(readiness, /isPersistenceConfigured/,
   "production readiness must not equate configured variables with live connectivity");
 assert.match(readinessRoute, /await productionReadiness/,

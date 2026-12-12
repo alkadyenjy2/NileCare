@@ -99,3 +99,28 @@ This is a scaffold, not completed clinic onboarding or production authentication
 - The existing lead intake, offer, Paymob, and WhatsApp persistence paths still use the prior owner-backed persistence adapter and do not yet derive tenant_id from a verified session or trusted clinic/provider mapping.
 - The Vercel Preview environment still lacks verified owner access and configured NEON_AUTH_BASE_URL, NEON_AUTH_COOKIE_SECRET, and NILECARE_PLATFORM_ADMIN_EMAILS.
 - Do not expose clinic creation until the platform-admin allowlist is configured by the project owner. Do not merge or deploy until actual app handlers are tenant-aware and tested with two authenticated clinic users.
+
+## 9. Tenant-aware API persistence — 2026-12-12
+
+The application persistence layer has now moved off the owner-backed SQL insert path:
+- `nilecare-landing/lib/auth/data-api.mjs` resolves the request's own HttpOnly session cookie by calling the Managed Better Auth `/get-session` endpoint directly and reading its `set-auth-jwt` response header. It deliberately does not use the Neon SDK's module-global session cache in Node request handlers; the test suite proves two different request cookies resolve two different clinic JWTs.
+- The `o.id` active-organization claim is used only to populate `tenant_id`; Neon Data API validates the JWT signature, and PostgreSQL RLS independently checks the active organization and current membership. A client-supplied `tenant_id`, mismatched tenant, missing session, or missing active organization is rejected.
+- Tenant inserts are allowlisted to the five tenant-owned tables, use `Authorization: Bearer <JWT>`, preserve unique-conflict idempotency, and do not return provider error details.
+- `lib/supabase.ts` routes Neon writes through the Data API. The owner-backed `neonInsert` implementation has been removed from `lib/neon.ts`; that file now exposes only a read-only SELECT health probe for infrastructure diagnostics. Legacy Supabase service-role writes are blocked for tenant-owned data.
+- `/api/lead`, `/api/offer`, `/api/paymob/webhook`, and `/api/whatsapp/webhook` now pass their request context into persistence. Calls without a signed-in active-clinic session fail closed with a blocked status.
+- `/api/paymob/intention` now requires an active-clinic JWT and verifies `special_reference` is a lead visible to that clinic before calling Paymob.
+- The readiness endpoint now performs an authenticated, read-only Neon Data API query; an owner SQL connection alone can no longer make application persistence appear ready.
+
+### Current blockers after this change
+- The public patient lead form has no authenticated clinic session. Its request is intentionally blocked until the product owner chooses the patient-routing model (patient selects a clinic, or NileCare centrally assigns the inquiry). No routing model is inferred.
+- Paymob and WhatsApp provider callbacks do not carry a browser clinic session. Their writes remain blocked until a trusted provider-account/phone-number-to-clinic mapping is implemented and verified. HMAC/signature validation alone does not identify the clinic.
+- Preview Data API readback is `active`, and Neon Auth/Data API URLs are paired to `preview/pr-26`; however, there are still no real Preview users, organizations, or memberships. No real authenticated Data API request or two-clinic application E2E has been run.
+- Vercel owner-team access and Preview environment configuration remain blocked/unverified. Production remains RELEASE HOLD.
+
+### Local verification to rerun before pushing this update
+- `npm test` now includes `NILECARE_DATA_API_AUTH=14/14 PASS` and the existing 8/8 multi-clinic RLS suite.
+- Direct local TypeScript check: `node_modules/.bin/tsc --noEmit`.
+- Webpack production build, dependency audit, `git diff --check`, secret scan, and independent GitHub CI are still required for this new commit.
+
+No merge, deployment, production write, patient-data creation, external message, provider payment action, or paid upgrade was performed.
+- Live Neon readback on branch `br-delicate-dream-b4qejk3w` (`preview/pr-26`) confirms Data API status `active` at `https://ep-muddy-lake-b4h16ttv.apirest.c-6.us-east-2.aws.neon.tech/neondb/rest/v1` and Auth base URL `https://ep-muddy-lake-b4h16ttv.neonauth.c-6.us-east-2.aws.neon.tech/neondb/auth`; host/database pairing matches. Neon Auth currently has `trusted_origins=[]`, `allow_localhost=true`, public sign-up disabled, and email verification required. This is configuration evidence only; no authenticated clinic session exists yet.

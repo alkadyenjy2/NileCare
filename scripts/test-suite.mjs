@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {verifyPaymobHmac} from "../nilecare-landing/lib/paymob-hmac.mjs";
 import {readFile} from "node:fs/promises";
@@ -57,4 +57,10 @@ const checks=[
  [leadRoute,/readJsonBody\(request\)/],[leadRoute,/parsed\.status === 413/],[leadRoute,/validateLead\(parsed\.value\)/]
 ];
 checks.forEach(([value,re],i)=>assert.match(value,re,"check "+(i+1)+" failed"));
+assert.match(sp,/neonDataApiInsert/,"tenant persistence must use the Neon Data API");
+assert.match(pi,/neonDataApiLeadExists/,"Paymob intention must verify active-clinic lead ownership");
+assert.match(pi,/LEAD_NOT_IN_ACTIVE_CLINIC/,"Paymob must reject foreign clinic lead references");
+assert.match(r,/neonDataApiProbe/,"readiness must probe the authenticated Data API");
+assert.doesNotMatch(n,/export async function neonInsert/,"owner-backed Neon insert must not remain available to application code");
+assert.doesNotMatch(sp,/neonInsert/,"tenant persistence must not call owner-backed SQL insert");
 console.log(`NILECARE_TEST_SUITE=${checks.length}/${checks.length} PASS; request-body tests=3/3 PASS`);

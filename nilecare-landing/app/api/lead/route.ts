@@ -17,10 +17,9 @@ export async function POST(request: Request) {
   const result = validateLead(parsed.value);
   if (!result.ok) return NextResponse.json({ ok: false, errors: result.errors }, { status: 400 });
 
-  const persisted = await persistLead(result.value);
+  const persisted = await persistLead(result.value, request);
   if (!persisted.ok) {
-    const status = persisted.status === "BLOCKED_PERSISTENCE_NOT_CONFIGURED" ? 503 : 502;
-    // Public endpoint: return only the status code. Provider detail (database error text) stays out of the response.
+    const status = persisted.status.startsWith("BLOCKED_") ? 503 : 502;
     return NextResponse.json({ ok: false, status: persisted.status }, { status });
   }
   const leadId = persisted.data && typeof persisted.data === "object" && "id" in persisted.data
