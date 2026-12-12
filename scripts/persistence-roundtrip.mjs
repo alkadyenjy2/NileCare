@@ -1,7 +1,7 @@
 // NileCare isolated persistence + API permission tests.
-// Runs the REAL route handlers and the REAL Neon adapter (lib/neon.ts) against a disposable
-// in-process PostgreSQL (PGlite) loaded with the repo migrations. Neon's SQL-over-HTTP endpoint
-// is replaced by a local fetch stub that forwards the query to PGlite.
+// Runs the REAL route handlers against disposable PGlite. The production Neon Data API
+// requires a verified clinic session; public/provider callbacks without a trusted tenant
+// mapping must fail closed. Data API request/tenant behavior is tested in nilecare-data-api.test.mjs.
 // No network, no secrets, no production database. The DATABASE_URL below is a fake placeholder.
 // Setup once: (cd nilecare-landing && npm ci) && (cd scripts && npm install)
 // Run from the repo root: node scripts/persistence-roundtrip.mjs
@@ -60,14 +60,13 @@ async function openDb(fresh) {
 }
 await openDb(true);
 
-// Neon SQL-over-HTTP stub (same request/response shape neon.ts expects).
+// Neon SQL-over-HTTP stub is used only for the read-only health probe.
 const FAKE_URL = "postgresql://tester:placeholder@nilecare-test.invalid/testdb";
-let failWrites = false, calls = 0;
+let calls = 0;
 globalThis.fetch = async (url, init) => {
   calls++;
   assert.equal(String(url), "https://nilecare-test.invalid:443/sql", "adapter must only talk to the stubbed endpoint");
   assert.equal(init.headers["Neon-Connection-String"], FAKE_URL);
-  if (failWrites) return new Response(JSON.stringify({message: "simulated outage"}), {status: 500});
   const {query, params} = JSON.parse(init.body);
   try {
     const r = await db.query(query, params, {rowMode: "array"});
@@ -80,32 +79,24 @@ globalThis.fetch = async (url, init) => {
 const SECRET = "test-internal-secret";
 const PAYMOB = "test-paymob-hmac-secret";
 const env = (o) => {
-  for (const k of ["DATABASE_URL", "NILECARE_PERSISTENCE_PROVIDER", "NILECARE_WEBHOOK_SECRET", "PAYMOB_HMAC_SECRET", "WHATSAPP_APP_SECRET", "WEBHOOK_VERIFY_TOKEN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]) delete process.env[k];
+  for (const k of ["DATABASE_URL", "NILECARE_PERSISTENCE_PROVIDER", "NILECARE_WEBHOOK_SECRET", "PAYMOB_HMAC_SECRET", "WHATSAPP_APP_SECRET", "WEBHOOK_VERIFY_TOKEN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "NEON_DATA_API_URL", "NEON_AUTH_BASE_URL", "NEON_AUTH_COOKIE_SECRET"]) delete process.env[k];
   Object.assign(process.env, o);
 };
-const baseEnv = {DATABASE_URL: FAKE_URL, NILECARE_WEBHOOK_SECRET: SECRET, PAYMOB_HMAC_SECRET: PAYMOB, WHATSAPP_APP_SECRET: "wa-secret"};
+const baseEnv = {DATABASE_URL: FAKE_URL, NEON_DATA_API_URL: "https://ep-test.apirest.c-6.us-east-2.aws.neon.tech/neondb/rest/v1", NEON_AUTH_BASE_URL: "https://ep-test.neonauth.c-6.us-east-2.aws.neon.tech/neondb/auth", NEON_AUTH_COOKIE_SECRET: "n".repeat(32), NILECARE_WEBHOOK_SECRET: SECRET, PAYMOB_HMAC_SECRET: PAYMOB, WHATSAPP_APP_SECRET: "wa-secret"};
 const post = (path, body, headers = {"content-type": "application/json"}) =>
   new Request("https://nilecare.test" + path, {method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body)});
 const count = async (table, where = "true") => (await db.query(`select count(*)::int as n from public.${table} where ${where}`)).rows[0].n;
 const lead = {full_name: "Synthetic Patient", email: "synthetic@example.test", phone: "+200000000000", whatsapp: null, country: "Testland", service_category: "consultation", preferred_contact_method: "email", message: "Synthetic coordination request.", consent: true, source: "landing"};
 
-console.log("== A. Lead intake: save, read back, restart, read again ==");
+console.log("== A. Anonymous lead intake fails closed without active-clinic context ==");
 env(baseEnv);
 let res = await leadRoute.POST(post("/api/lead", lead));
-assert.equal(res.status, 201); ok("POST /api/lead returns 201 for a valid lead");
-const created = await res.json();
-assert.equal(created.ok, true);
-assert.equal(created.status, "LEAD_RECEIVED");
-assert.equal(typeof created.lead_id, "string");
-assert.deepEqual(Object.keys(created).sort(), ["lead_id", "ok", "status"]);
-assert.equal(JSON.stringify(created).includes(lead.email), false, "public success response must not expose lead PII");
-ok("success response returns only an opaque lead ID and status");
-let row = (await db.query("select * from public.leads where id=$1", [created.lead_id])).rows[0];
-assert.equal(row.email, lead.email); assert.equal(row.full_name, lead.full_name);
-assert.equal(row.consent, true); assert.equal(row.stage, "new"); assert.equal(row.source, "landing"); ok("row read back with same values, consent=true, stage=new");
-await db.close(); await openDb(false);
-row = (await db.query("select * from public.leads where id=$1", [created.lead_id])).rows[0];
-assert.equal(row.email, lead.email); assert.equal(row.message, lead.message); ok("row survives closing and reopening the database (fresh connection)");
+assert.equal(res.status, 503);
+const blockedLead = await res.json();
+assert.equal(blockedLead.ok, false);
+assert.equal(blockedLead.status, "BLOCKED_TENANT_CONTEXT_REQUIRED");
+assert.equal(await count("leads"), 0);
+ok("valid lead payload without an authenticated active-clinic session returns 503 and writes nothing");
 
 console.log("== B. Validation and request limits write nothing ==");
 const before = await count("leads");
@@ -117,19 +108,13 @@ assert.equal((await leadRoute.POST(post("/api/lead", lead, {"content-type": "tex
 assert.equal((await leadRoute.POST(post("/api/lead", {...lead, message: "x".repeat(20000)}))).status, 413); ok("malformed JSON 400, wrong content type 415, oversized body 413");
 assert.equal(await count("leads"), before); ok("none of the rejected requests created a row");
 
-console.log("== C. A failed write is never acknowledged as saved ==");
-failWrites = true;
-res = await leadRoute.POST(post("/api/lead", {...lead, email: "outage@example.test"}));
-failWrites = false;
-assert.equal(res.status, 502);
-const failBody = await res.json();
-assert.equal(failBody.ok, false); ok("provider outage returns 502, not 201");
-assert.equal(JSON.stringify(failBody).includes("simulated outage"), false);
-assert.equal(failBody.detail, undefined); ok("502 response does not leak the database error text to the public caller");
-assert.equal(await count("leads", "email='outage@example.test'"), 0); ok("no row exists for the failed request");
-env({...baseEnv, DATABASE_URL: ""});
+console.log("== C. Missing tenant Data API configuration fails closed ==");
+env({...baseEnv, NEON_DATA_API_URL: ""});
 res = await leadRoute.POST(post("/api/lead", lead));
-assert.equal(res.status, 503); assert.equal((await res.json()).status, "BLOCKED_PERSISTENCE_NOT_CONFIGURED"); ok("no DATABASE_URL returns 503 BLOCKED_PERSISTENCE_NOT_CONFIGURED");
+assert.equal(res.status, 503);
+assert.equal((await res.json()).status, "BLOCKED_DATA_API_NOT_CONFIGURED");
+assert.equal(await count("leads"), 0);
+ok("missing Neon Data API URL returns 503 and writes nothing");
 env(baseEnv);
 
 console.log("== D. Payment webhook: HMAC gate, save, idempotency ==");
@@ -143,10 +128,13 @@ assert.equal(res.status, 401); assert.equal(await count("payment_events"), 0); o
 res = await paymobRoute.POST(hook({obj: tx}, sign(tx, "other-secret")));
 assert.equal(res.status, 401); ok("HMAC signed with another secret returns 401");
 res = await paymobRoute.POST(hook({obj: tx}, sign(tx)));
-assert.equal(res.status, 200); assert.equal((await res.json()).duplicate, false);
-assert.equal(await count("payment_events", "provider_event_id='777001' and status='paid'"), 1); ok("valid signed event stored once with status=paid");
+assert.equal(res.status, 503);
+assert.equal((await res.json()).status, "BLOCKED_TENANT_CONTEXT_REQUIRED");
+assert.equal(await count("payment_events"), 0);
+ok("valid signed Paymob event fails closed until a trusted provider-to-clinic mapping supplies tenant context");
 res = await paymobRoute.POST(hook({obj: tx}, sign(tx)));
-assert.equal((await res.json()).duplicate, true); assert.equal(await count("payment_events"), 1); ok("replaying the same event is a duplicate and adds no row");
+assert.equal(res.status, 503); assert.equal(await count("payment_events"), 0);
+ok("replayed callback remains unpersisted while clinic mapping is unresolved");
 env({...baseEnv, PAYMOB_HMAC_SECRET: ""});
 res = await paymobRoute.POST(hook({obj: tx}, sign(tx)));
 assert.equal(res.status, 401); ok("no PAYMOB_HMAC_SECRET configured: every event is rejected (fails closed)");
@@ -158,9 +146,13 @@ const waSig = "sha256=" + createHmac("sha256", "wa-secret").update(waBody).diges
 res = await waRoute.POST(post("/api/whatsapp/webhook", waBody, {"x-hub-signature-256": "sha256=" + "0".repeat(64)}));
 assert.equal(res.status, 401); assert.equal(await count("whatsapp_messages"), 0); ok("bad signature returns 401 and stores nothing");
 res = await waRoute.POST(post("/api/whatsapp/webhook", waBody, {"x-hub-signature-256": waSig}));
-assert.equal(res.status, 200); assert.equal(await count("whatsapp_messages"), 1); assert.equal(await count("lead_events"), 1); ok("valid signature stores the message and a lead event");
+assert.equal(res.status, 503);
+assert.equal((await res.json()).status, "BLOCKED_TENANT_CONTEXT_REQUIRED");
+assert.equal(await count("whatsapp_messages"), 0); assert.equal(await count("lead_events"), 0);
+ok("valid signed WhatsApp event fails closed until a trusted phone-number-to-clinic mapping supplies tenant context");
 res = await waRoute.POST(post("/api/whatsapp/webhook", waBody, {"x-hub-signature-256": waSig}));
-assert.equal((await res.json()).duplicate, true); assert.equal(await count("whatsapp_messages"), 1); assert.equal(await count("lead_events"), 1); ok("same message id again is a duplicate with no new rows");
+assert.equal(res.status, 503); assert.equal(await count("whatsapp_messages"), 0); assert.equal(await count("lead_events"), 0);
+ok("replayed WhatsApp callback remains unpersisted while clinic mapping is unresolved");
 
 console.log("== F. Who may do what: internal endpoints need the secret ==");
 const offer = {clinic_name: "Synthetic Clinic", service: "Consultation", price: 100, currency: "EGP", included: ["visit"], excluded: [], delivery_time: "2 days", refund_policy: "Per clinic terms", approved: true};
@@ -171,15 +163,22 @@ const internal = {"content-type": "application/json", "x-nilecare-internal-secre
 res = await offerRoute.POST(post("/api/offer", {...offer, approved: false}, internal)); assert.equal(res.status, 400);
 res = await offerRoute.POST(post("/api/offer", {...offer, price: 0}, internal)); assert.equal(res.status, 400);
 assert.equal(await count("clinic_offers"), 0); ok("offer endpoint: unapproved offer or price 0 returns 400 even with the secret");
-res = await offerRoute.POST(post("/api/offer", offer, internal)); assert.equal(res.status, 201);
-assert.equal(await count("clinic_offers", "approved=true and clinic_name='Synthetic Clinic'"), 1); ok("offer endpoint: approved offer with the secret is stored");
+res = await offerRoute.POST(post("/api/offer", offer, internal)); assert.equal(res.status, 503);
+assert.equal((await res.json()).status, "BLOCKED_TENANT_CONTEXT_REQUIRED");
+assert.equal(await count("clinic_offers"), 0);
+ok("valid internal offer still requires a verified active-clinic session and writes nothing without it");
 env({...baseEnv, NILECARE_WEBHOOK_SECRET: ""});
 res = await offerRoute.POST(post("/api/offer", offer, {"content-type": "application/json", "x-nilecare-internal-secret": ""})); assert.equal(res.status, 401);
 res = await readinessRoute.GET(new Request("https://nilecare.test/api/readiness")); assert.equal(res.status, 401); ok("secret not configured: internal endpoints stay closed (fail closed)");
 env({...baseEnv, NODE_ENV: "production"});
 res = await readinessRoute.GET(new Request("https://nilecare.test/api/readiness")); assert.equal(res.status, 401);
 res = await readinessRoute.GET(new Request("https://nilecare.test/api/readiness", {headers: {"x-nilecare-internal-secret": SECRET}}));
-assert.equal(res.status, 200); assert.equal((await res.json()).persistence.ready, true); ok("readiness: 401 without secret, 200 with it");
+assert.equal(res.status, 200);
+const readiness = await res.json();
+assert.equal(readiness.persistence.ready, false);
+assert.equal(readiness.persistence.status, "BLOCKED_TENANT_CONTEXT_REQUIRED");
+assert.equal(readiness.mvp_launch_ready, false);
+ok("readiness reports blocked until an authenticated active-clinic session is available");
 res = await healthRoute.GET(); assert.equal(res.status, 200); assert.equal((await res.json()).persistence.ready, true); ok("health endpoint reaches the database (select current_database())");
 delete process.env.NODE_ENV;
 env({...baseEnv, DATABASE_URL: ""});
