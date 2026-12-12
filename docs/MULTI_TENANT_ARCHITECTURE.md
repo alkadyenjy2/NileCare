@@ -112,7 +112,7 @@ The application persistence layer has now moved off the owner-backed SQL insert 
 - The readiness endpoint now performs an authenticated, read-only Neon Data API query; an owner SQL connection alone can no longer make application persistence appear ready.
 
 ### Current blockers after this change
-- The public patient lead form has no authenticated clinic session. Its request is intentionally blocked until the product owner chooses the patient-routing model (patient selects a clinic, or NileCare centrally assigns the inquiry). No routing model is inferred.
+- Product decision (2026-12-12): NileCare receives patient inquiries centrally and assigns them to participating clinics; patients do not select a clinic or provide a tenant identifier. The current public lead form remains blocked because it has no safe central-intake persistence boundary yet. Do not bypass clinic RLS or use owner-backed writes as a shortcut.
 - Paymob and WhatsApp provider callbacks do not carry a browser clinic session. Their writes remain blocked until a trusted provider-account/phone-number-to-clinic mapping is implemented and verified. HMAC/signature validation alone does not identify the clinic.
 - Preview Data API readback is `active`, and Neon Auth/Data API URLs are paired to `preview/pr-26`; however, there are still no real Preview users, organizations, or memberships. No real authenticated Data API request or two-clinic application E2E has been run.
 - Vercel owner-team access and Preview environment configuration remain blocked/unverified. Production remains RELEASE HOLD.
@@ -124,3 +124,10 @@ The application persistence layer has now moved off the owner-backed SQL insert 
 
 No merge, deployment, production write, patient-data creation, external message, provider payment action, or paid upgrade was performed.
 - Live Neon readback on branch `br-delicate-dream-b4qejk3w` (`preview/pr-26`) confirms Data API status `active` at `https://ep-muddy-lake-b4h16ttv.apirest.c-6.us-east-2.aws.neon.tech/neondb/rest/v1` and Auth base URL `https://ep-muddy-lake-b4h16ttv.neonauth.c-6.us-east-2.aws.neon.tech/neondb/auth`; host/database pairing matches. Neon Auth currently has `trusted_origins=[]`, `allow_localhost=true`, public sign-up disabled, and email verification required. This is configuration evidence only; no authenticated clinic session exists yet.
+
+### Central intake database slice - 2026-12-12
+- Added `supabase/005_central_patient_intake.sql`: a platform-owned queue separate from tenant leads, an insert-only NOLOGIN database role behind a constrained SECURITY DEFINER submit function, and a separate NOLOGIN platform-admin executor for audited assignment.
+- The `anon` role can execute only the validated submit function; it has no direct table grants and cannot read the queue. Platform operators are mapped by verified Neon Auth user UUID in `nilecare_platform_admins`; the registry is not accessible to API roles.
+- Clinics can read only inquiries assigned to their active organization. Clinic transfer is constrained to a lead with the same tenant, patient name, contact details, and service; the composite foreign key prevents cross-tenant linkage.
+- `scripts/nilecare-central-intake.test.mjs` validates the migration, anonymous submit boundary, admin-only assignment, clinic isolation, and same-tenant transfer. It is included in the landing app `npm test` suite.
+- NOT LIVE: no migration applied to Neon Preview/Production; no anonymous token retrieval/client flow, admin UUID provisioning, public API route, or admin assignment UI is enabled. Production intake remains disabled until legal/partner approval references and Preview auth are verified.
