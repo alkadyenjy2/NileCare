@@ -1,0 +1,2 @@
+export function isNeonAuthConfigured(env?: Record<string, string | undefined>): boolean;
+export function isPlatformAdmin(email: string | null | undefined, env?: Record<string, string | undefined>): boolean;

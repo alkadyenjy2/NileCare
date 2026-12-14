@@ -1,20 +1,35 @@
-import {NextResponse} from "next/server";
-import {neonHealthCheck} from "../../../lib/neon";
+import { NextResponse } from "next/server";
+import { neonHealthCheck } from "../../../lib/neon";
+import { sqliteHealthCheck } from "../../../lib/sqlite";
+import { supabaseHealthCheck } from "../../../lib/supabase";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const provider = process.env.NILECARE_PERSISTENCE_PROVIDER?.toLowerCase()==="supabase" ? "supabase" : "neon";
-  if(provider==="neon"){
-    const persistence=await neonHealthCheck();
+  const provider = process.env.NILECARE_PERSISTENCE_PROVIDER?.toLowerCase() || "neon";
+  if (provider === "sqlite") {
+    const persistence = sqliteHealthCheck();
     return NextResponse.json(
-      {status:persistence.ready?"ok":"degraded",service:"nilecare",persistence:{provider,ready:persistence.ready,database:persistence.database||null,schema:persistence.schema||null,status:persistence.status||null},timestamp:new Date().toISOString()},
-      {status:persistence.ready?200:503}
+      { status: persistence.ready ? "ok" : "degraded", service: "nilecare", persistence: { provider, ready: persistence.ready, database: persistence.database || null, schema: persistence.schema || null, status: persistence.status || null }, timestamp: new Date().toISOString() },
+      { status: persistence.ready ? 200 : 503 },
     );
   }
-  const configured=Boolean(process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_ROLE_KEY);
+  if (provider === "neon") {
+    const persistence = await neonHealthCheck();
+    return NextResponse.json(
+      { status: persistence.ready ? "ok" : "degraded", service: "nilecare", persistence: { provider, ready: persistence.ready, database: persistence.database || null, schema: persistence.schema || null, status: persistence.status || null }, timestamp: new Date().toISOString() },
+      { status: persistence.ready ? 200 : 503 },
+    );
+  }
+  if (provider === "supabase") {
+    const persistence = await supabaseHealthCheck();
+    return NextResponse.json(
+      { status: persistence.ready ? "ok" : "degraded", service: "nilecare", persistence: { provider, ready: persistence.ready, database: persistence.ready ? persistence.database : null, schema: persistence.ready ? persistence.schema : null, status: persistence.ready ? null : persistence.status }, timestamp: new Date().toISOString() },
+      { status: persistence.ready ? 200 : 503 },
+    );
+  }
   return NextResponse.json(
-    {status:configured?"ok":"degraded",service:"nilecare",persistence:{provider,ready:configured,database:null,schema:null,status:configured?null:"BLOCKED_PERSISTENCE_NOT_CONFIGURED"},timestamp:new Date().toISOString()},
-    {status:configured?200:503}
+    { status: "degraded", service: "nilecare", persistence: { provider, ready: false, database: null, schema: null, status: "UNKNOWN_PERSISTENCE_PROVIDER" }, timestamp: new Date().toISOString() },
+    { status: 503 },
   );
 }

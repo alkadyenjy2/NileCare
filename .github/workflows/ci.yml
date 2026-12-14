@@ -29,5 +29,13 @@ jobs:
       - run: node ../scripts/self-check.mjs
       - name: Install isolated persistence test dependencies
         run: npm install --prefix ../scripts --no-audit --no-fund
-      - name: Test lead persistence, webhook idempotency, and access controls
+      - name: Test multi-tenant isolation
+        run: node ../scripts/nilecare-multi-tenant.test.mjs
+      - name: Test centralized patient intake isolation
+        run: node ../scripts/nilecare-central-intake.test.mjs
+      - name: Test auth configuration fails closed
+        run: node ../scripts/nilecare-auth-config.test.mjs
+      - name: Test authenticated Neon Data API tenant contract
+        run: node ../scripts/nilecare-data-api.test.mjs
+      - name: Test persistence and external callback fail-closed boundaries
         run: node ../scripts/persistence-roundtrip.mjs
