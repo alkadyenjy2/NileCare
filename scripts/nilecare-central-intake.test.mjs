@@ -10,7 +10,7 @@ const { PGlite } = require("@electric-sql/pglite");
 const db = new PGlite();
 await db.waitReady;
 const pass = (name) => console.log("PASS " + name);
-await db.exec("create role anon; create role authenticated;");
+await db.exec("create role anonymous; create role authenticated;");
 for (const file of ["001_nilecare_core.sql", "002_production_hardening.sql", "003_patient_inquiry.sql"]) {
   await db.exec(readFileSync(join(root, "supabase", file), "utf8").replace(/create extension if not exists pgcrypto;/i, ""));
 }
@@ -25,6 +25,7 @@ await db.exec(`
   create function auth.organization_id() returns uuid language sql stable as $fn$
     select nullif(current_setting('nilecare.test_org_id', true), '')::uuid
   $fn$;
+  REVOKE ALL ON SCHEMA auth FROM PUBLIC;
   insert into neon_auth.organization values
     ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Clinic A', 'clinic-a'),
     ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Clinic B', 'clinic-b');
@@ -46,7 +47,7 @@ const userA = "11111111-1111-4111-8111-111111111111";
 const userB = "22222222-2222-4222-8222-222222222222";
 const adminUser = "33333333-3333-4333-8333-333333333333";
 
-await db.exec("set role anon");
+await db.exec("set role anonymous");
 const submitted = await db.query(`select public.nilecare_submit_central_intake(
   'Synthetic Patient', 'patient@example.test', '+201000000000', 'phone', 'dentistry', true
 ) as id`);
@@ -63,6 +64,8 @@ await db.exec("reset role");
 await db.query("insert into public.nilecare_platform_admins (user_id, enabled) values ($1, true)", [adminUser]);
 await db.exec("set role authenticated");
 await setContext(userA, orgA);
+assert.equal((await db.query("select public.nilecare_auth_organization_id() as org")).rows[0].org, orgA);
+assert.equal((await db.query("select has_schema_privilege('authenticated','auth','USAGE') as allowed")).rows[0].allowed, false);
 await assert.rejects(() => db.query("select public.nilecare_assign_central_intake($1,$2)", [intakeId, orgA]));
 pass("ordinary clinic member cannot assign central inquiries");
 
@@ -95,15 +98,11 @@ assert.equal((await db.query("update public.central_patient_intakes set status='
 assert.equal((await db.query("select id from public.central_patient_intakes")).rows.length, 0);
 pass("cross-clinic read and transfer remain blocked after assignment");
 
-for (const role of ["anon", "authenticated"]) {
+for (const role of ["anonymous", "authenticated"]) {
   assert.equal((await db.query("select has_table_privilege($1,'public.nilecare_platform_admins','select') as allowed", [role])).rows[0].allowed, false);
 }
-const writerRole = (await db.query("select rolcanlogin,rolbypassrls from pg_roles where rolname='nilecare_intake_writer'")).rows[0];
-assert.equal(writerRole.rolcanlogin, false);
-assert.equal(writerRole.rolbypassrls, false);
-const executorRole = (await db.query("select rolcanlogin,rolbypassrls from pg_roles where rolname='nilecare_platform_admin_executor'")).rows[0];
-assert.equal(executorRole.rolcanlogin, false);
-assert.equal(executorRole.rolbypassrls, false);
+assert.equal((await db.query("select count(*)::int as count from pg_roles where rolname in ('nilecare_intake_writer','nilecare_platform_admin_executor')")).rows[0].count, 0);
+
 const rls = (await db.query("select relrowsecurity,relforcerowsecurity from pg_class where oid='public.central_patient_intakes'::regclass")).rows[0];
 assert.equal(rls.relrowsecurity, true);
 assert.equal(rls.relforcerowsecurity, true);

@@ -11,7 +11,7 @@ const db = new PGlite();
 await db.waitReady;
 
 const pass = (name) => console.log("PASS " + name);
-await db.exec("create role anon; create role authenticated;");
+await db.exec("create role anonymous; create role authenticated;");
 for (const file of ["001_nilecare_core.sql", "002_production_hardening.sql", "003_patient_inquiry.sql"]) {
   await db.exec(readFileSync(join(root, "supabase", file), "utf8").replace(/create extension if not exists pgcrypto;/i, ""));
 }
@@ -103,7 +103,7 @@ for (const table of tables) {
   const row = (await db.query("select relrowsecurity, relforcerowsecurity from pg_class where oid=$1::regclass", ["public." + table])).rows[0];
   assert.equal(row.relrowsecurity, true, table + " RLS enabled");
   assert.equal(row.relforcerowsecurity, true, table + " FORCE RLS");
-  assert.equal((await db.query("select has_table_privilege('anon',$1,'select') as allowed", ["public." + table])).rows[0].allowed, false);
+  assert.equal((await db.query("select has_table_privilege('anonymous',$1,'select') as allowed", ["public." + table])).rows[0].allowed, false);
 }
 pass("all tenant tables force RLS and anonymous role has no read grants");
 

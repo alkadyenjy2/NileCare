@@ -1,17 +1,7 @@
 -- Central patient intake is platform-owned until an authenticated platform admin assigns a clinic.
--- Public submission is limited to a SECURITY DEFINER function owned by a NOLOGIN insert-only role.
+-- Public submission and platform assignment are exposed only through narrowly scoped SECURITY DEFINER RPCs.
+-- On Neon, these fixed-SQL functions remain owned by the migration role; no extra role memberships are created.
 -- No clinic tenant table grants or policies are changed by this migration.
-
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nilecare_intake_writer') THEN
-    CREATE ROLE nilecare_intake_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nilecare_platform_admin_executor') THEN
-    CREATE ROLE nilecare_platform_admin_executor NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
-  END IF;
-END
-$$;
 
 CREATE TABLE public.nilecare_platform_admins (
   user_id uuid PRIMARY KEY,
@@ -80,65 +70,46 @@ ALTER TABLE public.central_patient_intakes FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.central_patient_intake_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.central_patient_intake_events FORCE ROW LEVEL SECURITY;
 
-REVOKE ALL ON public.nilecare_platform_admins FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON public.central_patient_intakes FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON public.central_patient_intake_events FROM PUBLIC, anon, authenticated;
-GRANT USAGE ON SCHEMA public TO anon, nilecare_intake_writer, nilecare_platform_admin_executor, authenticated;
-GRANT USAGE ON SCHEMA auth TO nilecare_platform_admin_executor;
-GRANT INSERT (id, patient_name, email, phone, preferred_contact, service, consent)
-  ON public.central_patient_intakes TO nilecare_intake_writer;
-GRANT SELECT ON public.nilecare_platform_admins TO nilecare_platform_admin_executor;
-GRANT SELECT, UPDATE (status, assigned_tenant_id, assigned_by_user_id, assigned_at)
-  ON public.central_patient_intakes TO nilecare_platform_admin_executor;
+REVOKE ALL ON public.nilecare_platform_admins FROM PUBLIC, anonymous, authenticated;
+REVOKE ALL ON public.central_patient_intakes FROM PUBLIC, anonymous, authenticated;
+REVOKE ALL ON public.central_patient_intake_events FROM PUBLIC, anonymous, authenticated;
+GRANT USAGE ON SCHEMA public TO anonymous, authenticated;
+
 GRANT SELECT ON public.central_patient_intakes TO authenticated;
 GRANT UPDATE (status, transferred_lead_id) ON public.central_patient_intakes TO authenticated;
 GRANT SELECT ON public.central_patient_intake_events TO authenticated;
-GRANT SELECT, INSERT ON public.central_patient_intake_events TO nilecare_platform_admin_executor;
 
 CREATE OR REPLACE FUNCTION public.nilecare_is_platform_admin()
 RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = pg_catalog, public, auth
+SET search_path = pg_catalog, public
 AS $function$
   SELECT EXISTS (
     SELECT 1 FROM public.nilecare_platform_admins
-    WHERE user_id::text = auth.user_id() AND enabled IS TRUE
+    WHERE user_id::text = public.nilecare_auth_user_id() AND enabled IS TRUE
   )
 $function$;
-ALTER FUNCTION public.nilecare_is_platform_admin() OWNER TO nilecare_platform_admin_executor;
-REVOKE ALL ON FUNCTION public.nilecare_is_platform_admin() FROM PUBLIC, anon;
+
+REVOKE ALL ON FUNCTION public.nilecare_is_platform_admin() FROM PUBLIC, anonymous;
 GRANT EXECUTE ON FUNCTION public.nilecare_is_platform_admin() TO authenticated;
 
-CREATE POLICY central_intake_writer_insert_only
-  ON public.central_patient_intakes FOR INSERT TO nilecare_intake_writer
-  WITH CHECK (
-    status = 'pending' AND assigned_tenant_id IS NULL AND assigned_by_user_id IS NULL
-    AND assigned_at IS NULL AND transferred_lead_id IS NULL AND consent IS TRUE
-  );
-CREATE POLICY platform_executor_admin_registry_read
-  ON public.nilecare_platform_admins FOR SELECT TO nilecare_platform_admin_executor
-  USING (true);
-CREATE POLICY platform_executor_central_queue_access
-  ON public.central_patient_intakes FOR ALL TO nilecare_platform_admin_executor
-  USING (true) WITH CHECK (true);
-CREATE POLICY platform_executor_intake_events ON public.central_patient_intake_events FOR ALL TO nilecare_platform_admin_executor USING (true) WITH CHECK (true);
 CREATE POLICY platform_admin_intake_events_read ON public.central_patient_intake_events FOR SELECT TO authenticated USING (public.nilecare_is_platform_admin());
 
 CREATE POLICY authenticated_central_queue_read
   ON public.central_patient_intakes FOR SELECT TO authenticated
   USING (
-    assigned_tenant_id = (SELECT auth.organization_id())
+    assigned_tenant_id = (SELECT public.nilecare_auth_organization_id())
     OR public.nilecare_is_platform_admin()
   );
 CREATE POLICY assigned_clinic_transfer_only
   ON public.central_patient_intakes FOR UPDATE TO authenticated
   USING (
-    assigned_tenant_id = (SELECT auth.organization_id()) AND status = 'assigned'
+    assigned_tenant_id = (SELECT public.nilecare_auth_organization_id()) AND status = 'assigned'
   )
   WITH CHECK (
-    assigned_tenant_id = (SELECT auth.organization_id()) AND status = 'transferred'
+    assigned_tenant_id = (SELECT public.nilecare_auth_organization_id()) AND status = 'transferred'
     AND transferred_lead_id IS NOT NULL
     AND EXISTS (
       SELECT 1 FROM public.leads l
@@ -152,20 +123,20 @@ CREATE POLICY assigned_clinic_transfer_only
   );
 
 CREATE OR REPLACE FUNCTION public.nilecare_record_central_intake_event()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, auth
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
 AS $function$
 BEGIN
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     INSERT INTO public.central_patient_intake_events (id, intake_id, event_type, from_status, to_status, assigned_tenant_id, actor_user_id)
     VALUES (gen_random_uuid(), NEW.id, CASE NEW.status WHEN 'assigned' THEN 'assigned' ELSE 'transferred' END,
       OLD.status, NEW.status, NEW.assigned_tenant_id,
-      CASE WHEN NEW.status = 'assigned' THEN NEW.assigned_by_user_id ELSE auth.user_id()::uuid END);
+      CASE WHEN NEW.status = 'assigned' THEN NEW.assigned_by_user_id ELSE public.nilecare_auth_user_id()::uuid END);
   END IF;
   RETURN NEW;
 END
 $function$;
-ALTER FUNCTION public.nilecare_record_central_intake_event() OWNER TO nilecare_platform_admin_executor;
-REVOKE ALL ON FUNCTION public.nilecare_record_central_intake_event() FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.nilecare_record_central_intake_event() FROM PUBLIC, anonymous, authenticated;
 CREATE TRIGGER central_patient_intake_audit_event AFTER UPDATE OF status ON public.central_patient_intakes
 FOR EACH ROW EXECUTE FUNCTION public.nilecare_record_central_intake_event();
 
@@ -212,12 +183,11 @@ BEGIN
   RETURN v_id;
 END
 $function$;
-ALTER FUNCTION public.nilecare_submit_central_intake(text, text, text, text, text, boolean)
-  OWNER TO nilecare_intake_writer;
+
 REVOKE ALL ON FUNCTION public.nilecare_submit_central_intake(text, text, text, text, text, boolean)
   FROM PUBLIC, authenticated;
 GRANT EXECUTE ON FUNCTION public.nilecare_submit_central_intake(text, text, text, text, text, boolean)
-  TO anon;
+  TO anonymous;
 
 CREATE OR REPLACE FUNCTION public.nilecare_assign_central_intake(
   p_intake_id uuid,
@@ -227,7 +197,7 @@ RETURNS void
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
-SET search_path = pg_catalog, public, auth
+SET search_path = pg_catalog, public
 AS $function$
 BEGIN
   IF NOT public.nilecare_is_platform_admin() THEN
@@ -237,7 +207,7 @@ BEGIN
   UPDATE public.central_patient_intakes
   SET status = 'assigned',
       assigned_tenant_id = p_tenant_id,
-      assigned_by_user_id = auth.user_id()::uuid,
+      assigned_by_user_id = public.nilecare_auth_user_id()::uuid,
       assigned_at = now()
   WHERE id = p_intake_id AND status = 'pending';
 
@@ -246,9 +216,8 @@ BEGIN
   END IF;
 END
 $function$;
-ALTER FUNCTION public.nilecare_assign_central_intake(uuid, uuid)
-  OWNER TO nilecare_platform_admin_executor;
-REVOKE ALL ON FUNCTION public.nilecare_assign_central_intake(uuid, uuid) FROM PUBLIC, anon;
+
+REVOKE ALL ON FUNCTION public.nilecare_assign_central_intake(uuid, uuid) FROM PUBLIC, anonymous;
 GRANT EXECUTE ON FUNCTION public.nilecare_assign_central_intake(uuid, uuid) TO authenticated;
 
 COMMENT ON TABLE public.central_patient_intakes IS
