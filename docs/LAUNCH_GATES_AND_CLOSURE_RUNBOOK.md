@@ -1,4 +1,15 @@
-# CURRENT OVERRIDE - 2026-12-07  (supersedes conflicting historical instructions below)
+# CURRENT OVERRIDE — 2026-12-14 (supersedes historical instructions below)
+
+Owner decision is **multi-clinic SaaS**: Patient → Central NileCare Intake → platform assignment → clinic tenant. The patient never supplies `tenant_id`.
+
+- GitHub PR #26 remains OPEN / DRAFT / UNMERGED. Head: `5f17c7502ef7e8b44677adb0a7d60021f32a9541`. CI run #202 and Neon branch automation #79 are completed SUCCESS; Vercel commit status is SUCCESS (Preview status only).
+- Local `npm test` on 2026-12-14 passed all suites: source 59/59, request-body 3/3, safety 15/15, persistence policy 10/10, Supabase health 4/4, multi-tenant 8/8, auth config 7/7, platform-admin allowlist 4/4, clinic-creation guard 2/2, Data API auth 14/14, central intake 8/8; Closer and Patient Intake tests passed. TypeScript passed; `npm audit --audit-level=moderate` reports 0 vulnerabilities. Next.js build result is still being verified.
+- Neon Auth server integration, sign-in/out, authenticated dashboard, clinic listing/selection, platform-admin clinic creation and JWT/Data API auth helpers exist locally. Patient Intake remains synthetic/local-demo only and production-denied. Central intake queue UI and a secure central-intake production API route remain unverified/not implemented.
+- Neon Preview branch `br-delicate-dream-b4qejk3w` is READY; `neon_auth.organization`, `auth.user_id()`, and `auth.organization_id()` exist and migration 004 is present. Read-only query confirms migration 005 tables are absent. Migration 005 exists in GitHub but has NOT been applied.
+- The separate `nilecare-isolated-test` Neon project has no Neon Auth schema and is not a valid migration-005 target.
+- No Production database write, migration, merge, or deployment was performed. Do not use real patient data.
+
+**Remaining release gates:** validate migration 005 on a safe Neon Auth-enabled disposable branch; provision/verify platform-admin UUID; implement central operator queue and secure assignment/transfer API; run two-user/two-clinic synthetic Preview acceptance; verify Vercel settings/environment and backup/restore; obtain clinic/controller and Egyptian privacy-counsel approvals. Keep PR Draft and Production RELEASE HOLD.
 
 Owner decision is **multi-clinic SaaS**. Single-tenant is rejected. GitHub owner access is restored and hardening PR #26 is OPEN / DRAFT / NOT MERGED; CI-verified implementation commit is `cd1a3e2d23e138f76cb79059ca697555253336a9`. Hosted CI #194 passed all 12 verification steps, including the multi-tenant isolation suite. Vercel commit status is SUCCESS (Preview check only); project settings/environment readback remains NOT VERIFIED.
 
